@@ -30,3 +30,14 @@ it('queues real-account favorites through the existing workspace storage',async(
  await waitFor(()=>expect(state.saveWorkspaceData).toHaveBeenCalledWith('email-user',expect.objectContaining({skillFavorites:['revenue-management']})));
  expect(await screen.findByRole('button',{name:'Remove Revenue Management from saved skills'})).toBeTruthy();
 });
+
+it.each(['signed-in', 'demo'])('shows TrustYou Automation in the %s Projects workspace', async mode => {
+ window.history.replaceState({}, '', '/projects');
+ if (mode === 'demo') state.user = null;
+ render(<App/>);
+ if (mode === 'demo') {
+  fireEvent.click(await screen.findByRole('button', {name: /Explore the demo workspace/}));
+ }
+ const card = await screen.findByRole('link', {name: /TrustYou Automation/});
+ expect(card.getAttribute('href')).toBe('https://github.com/zazo0man90-svg/trustyou-automation/actions');
+});
