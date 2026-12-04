@@ -80,6 +80,10 @@ it('imports a complete history snapshot once and filters it without refetching T
  expect(area.textContent).toContain('Showing 1 saved rows');
  expect(area.textContent).toContain('-10.00');
  expect(area.textContent).not.toContain('85.00');
+ const columnLabels=[...area.querySelectorAll('th[scope="col"]')].map(cell=>cell.textContent);
+ expect(columnLabels.slice(-3)).toEqual(['Reviews','NPS','NPS responses']);
+ fireEvent.change(screen.getByLabelText('Metric',{selector:'#ty-history-metric'}),{target:{value:'rps'}});
+ expect([...area.querySelectorAll('th[scope="col"]')].map(cell=>cell.textContent).slice(-2)).toEqual(['RPS','Reviews']);
  const savedURL=URL.createObjectURL, revokedURL=URL.revokeObjectURL;
  const create=vi.fn(()=> 'blob:trustyou-excel');
  const click=vi.spyOn(HTMLAnchorElement.prototype,'click').mockImplementation(function(){

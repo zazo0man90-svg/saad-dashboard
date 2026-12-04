@@ -54,3 +54,5 @@ This is an import path, not automatic refresh. Do not substitute outputs from th
 **Analytics → TrustYou History → Import a dated scan** accepts the complete official KPI CSV from the TrustYou GitHub reporter (24 fixed hotel/period/source rows), or a compatible complete baseline. It rejects synthetic, partial, or inconsistent imports. Saved scans are stored individually through the signed-in user's existing Firebase queue; earlier snapshots are not overwritten. Filter by snapshot, hotel, period, source and metric, then download the selected rows. The history does not need the TrustYou portal to be open. Automatic ingestion is not enabled, and the deployed Firebase rules must be verified before using customer data. Exports contain aggregate figures only.
 
 **Download Excel** exports the filters and metric columns currently shown to an .xlsx workbook, with filterable headers and separate tabs when multiple hotels are included. Download filtered CSV is still available.
+
+TrustYou History and Excel always show review counts alongside the selected metric. When filtering to NPS, the workbook also includes the separate survey response count used for that score.

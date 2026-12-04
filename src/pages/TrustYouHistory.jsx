@@ -43,7 +43,8 @@ export default function TrustYouHistory({uid,demo,connection}){
  };
  const snaps=pick==='all'?history:pick==='latest'?history.slice(0,1):history.filter(s=>s.id===pick);
  const rows=snaps.flatMap(s=>s.rows.map((r,i)=>({...r,key:s.id+i}))).filter(r=>(!hotel||r.hotel===hotel)&&(!period||r.period===period)&&(!source||r.source===source));
- const columns=metric?specs.filter(([id])=>id===metric):specs;
+ const requiredCounts=metric==='nps'?['reviews','npsResponses']:['reviews'];
+ const columns=metric?specs.filter(([id])=>id===metric||requiredCounts.includes(id)):specs;
  const [exportError,setExportError]=useState('');
  const download=(asExcel=false)=>{
   setExportError('');
@@ -59,7 +60,7 @@ export default function TrustYouHistory({uid,demo,connection}){
  };
  return <section className="panel trustyou-panel" aria-label="TrustYou History">
    <div className="panel-heading"><h2>TrustYou History</h2>{!demo&&<span className="badge">{history.length} saved</span>}</div>
-   <p className="section-note">Search saved TrustYou snapshots without reopening the portal. Each import is preserved separately. No averaging across months or sources.</p>
+   <p className="section-note">Search saved TrustYou snapshots without reopening the portal. Each import is preserved separately. Review counts stay visible with any metric. NPS also shows its own response count.</p>
    {demo?<p className="section-note">Sign in to save and browse your private history.</p>:<>
     <div className="trust-history-filters">
      <Menu id="ty-history-snapshot" label="Snapshot" value={pick} onChange={setPick}><option value="latest">Latest saved snapshot</option><option value="all">All saved snapshots</option>{history.map(s=><option key={s.id} value={s.id}>{s.through} · {new Date(s.importedAt??s.through).toLocaleString('en-GB',{timeZone:'Asia/Dubai'})}</option>)}</Menu>
