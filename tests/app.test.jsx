@@ -45,6 +45,7 @@ it.each(['signed-in', 'demo'])('shows TrustYou Automation in the %s Projects wor
 
 it('previews an official report and saves only after confirmation to the signed-in account',async()=>{
  window.history.replaceState({},'','/analytics');render(<App/>);
+ fireEvent.click(await screen.findByText('Legacy YTD import and saved figures',{selector:'summary'}));
  await screen.findByText('No official snapshot has been imported.');
  fireEvent.change(screen.getByLabelText('Report end date (Dubai)'),{target:{value:'2025-11-04'}});
  fireEvent.change(screen.getByLabelText('TrustYou KPI table'),{target:{value:'Hotel,RPS,Reviews,Response Rate,Booking.com /10,Tripadvisor /5\nSample Hotel,87.5,17,41%,8.5,'}});
@@ -96,5 +97,52 @@ it('imports a complete history snapshot once and filters it without refetching T
   expect(create.mock.calls[0][0].type).toBe('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
   expect(click).toHaveBeenCalledOnce();
  }finally{click.mockRestore();URL.createObjectURL=savedURL;URL.revokeObjectURL=revokedURL;}
+ expect(state.saveWorkspaceData).not.toHaveBeenCalled();
+});
+
+
+it('promotes new reports but leaves backfills in a one-snapshot archive',async()=>{
+ const makeRows=(through,rps,reviews)=>HOTELS.flatMap(hotel=>PERIODS.flatMap(period=>SOURCES.map((source,i)=>({
+  through,start:'2026-01-01',hotel,period,source,rps,reviews:i?1:reviews,surveys:i?null:6,nps:i?null:-10,npsResponses:i?null:5,responseRate:40
+ }))));
+ const old='2026-01-07', fresh='2026-01-08', backfill='2026-01-06';
+ state.getTrustYouHistory.mockResolvedValue({success:true,data:{old:{version:1,through:old,rows:makeRows(old,70,20),importedAt:'2026-01-08T06:00:00Z'}}});
+ window.history.replaceState({},'','/analytics');render(<App/>);
+ const area=await screen.findByRole('region',{name:'TrustYou History'});
+ const body=()=>area.querySelector('tbody');
+ await waitFor(()=>expect(body().textContent).toContain('70.00'));
+ async function importRows(date,score,count){
+  const csv=composeCSV(makeRows(date,score,count));
+  fireEvent.change(screen.getByLabelText('Official KPI CSV'),{target:{files:[{size:csv.length,text:async()=>csv}]}});
+  fireEvent.click(await screen.findByRole('button',{name:'Save snapshot to history'}));
+ }
+ await importRows(fresh,88,31);
+ await waitFor(()=>expect(body().textContent).toContain('88.00'));
+ expect(body().textContent).not.toContain('70.00');
+ expect(body().querySelectorAll('tr')).toHaveLength(6);
+ await importRows(backfill,61,16);
+ await waitFor(()=>expect(state.saveTrustYouHistory).toHaveBeenCalledTimes(2));
+ expect(body().textContent).toContain('88.00');
+ expect(body().textContent).not.toContain('61.00');
+ const toggle=await screen.findByRole('button',{name:'View older snapshots (2)'});
+ fireEvent.click(toggle);
+ fireEvent.change(screen.getByLabelText('Archived snapshot'),{target:{value:'old'}});
+ expect(body().textContent).toContain('70.00');
+ expect(body().textContent).not.toContain('88.00');
+ fireEvent.click(screen.getByRole('button',{name:'Close archive'}));
+ expect(body().textContent).toContain('88.00');
+ await importRows(fresh,88,31);
+ expect(await screen.findByText('That exact snapshot is already in your history.')).toBeTruthy();
+ expect(state.saveTrustYouHistory).toHaveBeenCalledTimes(2);
+ const remote='2026-01-09';
+ state.getTrustYouHistory.mockResolvedValue({success:true,data:{
+  old:{version:1,through:old,rows:makeRows(old,70,20)},
+  fresh:{version:1,through:fresh,rows:makeRows(fresh,88,31)},
+  remote:{version:1,through:remote,rows:makeRows(remote,93,41)},
+ }});
+ fireEvent.click(screen.getByRole('button',{name:'Reload saved figures'}));
+ await waitFor(()=>expect(body().textContent).toContain('93.00'));
+ expect(body().textContent).not.toContain('88.00');
+ expect(body().querySelectorAll('tr')).toHaveLength(6);
  expect(state.saveWorkspaceData).not.toHaveBeenCalled();
 });

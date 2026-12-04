@@ -36,3 +36,5 @@
 .trust-history-import input{display:block;max-width:100%;margin:.5rem 0}
 
 .trust-history-downloads{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.75rem}
+
+.trust-history-topline{display:flex;flex-wrap:wrap;align-items:center;gap:.75rem}.trust-history-topline p{margin:.35rem 0}.trust-history-filters[hidden]{display:none}.trust-history-legacy{margin-bottom:1rem}.trust-history-legacy summary{cursor:pointer;font-weight:700;margin:.6rem 0}

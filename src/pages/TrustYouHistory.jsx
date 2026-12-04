@@ -13,6 +13,7 @@ export default function TrustYouHistory({uid,demo,connection}){
  const [history,setHistory]=useState([]),[loading,setLoading]=useState(!demo),[readError,setReadError]=useState('');
  const [pick,setPick]=useState('latest'),[hotel,setHotel]=useState(''),[period,setPeriod]=useState(''),[source,setSource]=useState('All sources'),[metric,setMetric]=useState('');
  const [preview,setPreview]=useState(null),[error,setError]=useState(''),[status,setStatus]=useState(''),[busy,setBusy]=useState(false);
+ const [archiveOpen,setArchiveOpen]=useState(false),[reload,setReload]=useState(0);
  const writes=useRef(0);
  useEffect(()=>{
   if(demo)return;
@@ -20,7 +21,7 @@ export default function TrustYouHistory({uid,demo,connection}){
   dbUtils.getTrustYouHistory(uid).then(r=>{if(!active||readGeneration!==writes.current)return;setLoading(false);if(!r.success){setReadError(r.error);return;}setReadError('');setHistory(normalizeSaved(r.data));})
   .catch(e=>{if(active){setLoading(false);setReadError(e.message);}});
   return ()=>{active=false;};
- },[demo,uid,connection.lastSynced]);
+ },[demo,uid,connection.lastSynced,reload]);
  const readFile=async(file)=>{
   setPreview(null);setError('');setStatus('');
   if(!file)return;
@@ -38,11 +39,13 @@ export default function TrustYouHistory({uid,demo,connection}){
    const r=await dbUtils.saveTrustYouHistory(uid,id,record);
    if(!r.success)throw Error(r.error);
    setHistory(prev=>normalizeSaved(Object.fromEntries([...prev.map(s=>[s.id,s]),[id,record]])));
-   setPreview(null);setPick(id);setStatus('Snapshot saved on this device and queued for Firebase. Check the sidebar for sync status.');
+   setPreview(null);setPick('latest');setArchiveOpen(false);setStatus('Snapshot saved and queued for Firebase. The dashboard shows the latest report date.');
   }catch(e){setError(e.message);}finally{setBusy(false);}
  };
- const snaps=pick==='all'?history:pick==='latest'?history.slice(0,1):history.filter(s=>s.id===pick);
- const rows=snaps.flatMap(s=>s.rows.map((r,i)=>({...r,key:s.id+i}))).filter(r=>(!hotel||r.hotel===hotel)&&(!period||r.period===period)&&(!source||r.source===source));
+ const latest=history[0], archive=history.slice(1);
+ const archived=archiveOpen?archive.find(s=>s.id===pick):null;
+ const shown=archived||latest;
+ const rows=(shown?.rows??[]).map((r,i)=>({...r,key:shown.id+i})).filter(r=>(!hotel||r.hotel===hotel)&&(!period||r.period===period)&&(!source||r.source===source));
  const requiredCounts=metric==='nps'?['reviews','npsResponses']:['reviews'];
  const columns=metric?specs.filter(([id])=>id===metric||requiredCounts.includes(id)):specs;
  const [exportError,setExportError]=useState('');
@@ -60,10 +63,17 @@ export default function TrustYouHistory({uid,demo,connection}){
  };
  return <section className="panel trustyou-panel" aria-label="TrustYou History">
    <div className="panel-heading"><h2>TrustYou History</h2>{!demo&&<span className="badge">{history.length} saved</span>}</div>
-   <p className="section-note">Search saved TrustYou snapshots without reopening the portal. Each import is preserved separately. Review counts stay visible with any metric. NPS also shows its own response count.</p>
+   <p className="section-note">Only one snapshot is shown and exported at a time. Review counts stay visible with any metric. NPS also shows its own response count.</p>
    {demo?<p className="section-note">Sign in to save and browse your private history.</p>:<>
+    <div className="trust-history-topline">
+     {shown&&<p>{archived?'Archived data through':'Latest data through'} <strong>{shown.through}</strong> · Dubai</p>}
+     <button type="button" className="button secondary" disabled={loading||busy} onClick={()=>{setLoading(true);setPick('latest');setArchiveOpen(false);setReload(n=>n+1);}}>Reload saved figures</button>
+     {archive.length>0&&<button type="button" className="button secondary" aria-expanded={archiveOpen} aria-controls="ty-history-archive" onClick={()=>{setPick('latest');setArchiveOpen(x=>!x);}}>{archiveOpen?'Close archive':`View older snapshots (${archive.length})`}</button>}
+    </div>
+    <div id="ty-history-archive" className="trust-history-filters" hidden={!archiveOpen||!archive.length}>
+     {archiveOpen&&archive.length>0&&<Menu id="ty-history-snapshot" label="Archived snapshot" value={archived?.id??'latest'} onChange={setPick}><option value="latest">Keep showing latest</option>{archive.map(s=><option key={s.id} value={s.id}>{s.through} · {new Date(s.importedAt??s.through).toLocaleString('en-GB',{timeZone:'Asia/Dubai'})}</option>)}</Menu>}
+    </div>
     <div className="trust-history-filters">
-     <Menu id="ty-history-snapshot" label="Snapshot" value={pick} onChange={setPick}><option value="latest">Latest saved snapshot</option><option value="all">All saved snapshots</option>{history.map(s=><option key={s.id} value={s.id}>{s.through} · {new Date(s.importedAt??s.through).toLocaleString('en-GB',{timeZone:'Asia/Dubai'})}</option>)}</Menu>
      <Menu id="ty-history-hotel" label="Hotel" value={hotel} onChange={setHotel}><option value="">All hotels</option>{HOTELS.map(h=><option key={h}>{h}</option>)}</Menu>
      <Menu id="ty-history-period" label="Period" value={period} onChange={setPeriod}><option value="">MTD and YTD</option>{PERIODS.map(p=><option key={p}>{p}</option>)}</Menu>
      <Menu id="ty-history-source" label="Source" value={source} onChange={setSource}><option value="">Show all source rows</option>{SOURCES.map(s=><option key={s}>{s}</option>)}</Menu>
