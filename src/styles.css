@@ -28,3 +28,9 @@
 .trustyou-table th,.trustyou-table td{text-align:left;padding:.65rem;border-bottom:1px solid #ded9e6}
 .trustyou-table td{white-space:nowrap}
 .trustyou-caption{text-align:left;font-size:.85rem;padding-bottom:.35rem}
+.trust-history-filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr));gap:.75rem;margin:.85rem 0}
+.trust-history-filters label{display:grid;gap:.35rem;font-size:.9rem;font-weight:650}
+.trust-history-filters select{max-width:100%;min-height:2.5rem;font:inherit;background:var(--white,#fff);border:1px solid #c9bfd2;border-radius:.45rem;padding:.35rem;color:inherit}
+.trust-history-import{margin-top:1.1rem}
+.trust-history-import summary{cursor:pointer;font-weight:700}
+.trust-history-import input{display:block;max-width:100%;margin:.5rem 0}

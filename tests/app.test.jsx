@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';import {render,screen,waitFor,fireEvent,cleanup} from '@testing-library/react';import App from '../src/App';
-const state=vi.hoisted(()=>({user:null,saveUserData:vi.fn(),getDashboardPrefs:vi.fn(),saveDashboardPrefs:vi.fn(),getWorkspaceData:vi.fn(),saveWorkspaceData:vi.fn(),getTrustYouMetrics:vi.fn(),saveTrustYouMetrics:vi.fn(),connectGithub:vi.fn()}));
+import {HOTELS,PERIODS,SOURCES,composeCSV} from '../src/services/trustYouHistory';
+const state=vi.hoisted(()=>({user:null,saveUserData:vi.fn(),getDashboardPrefs:vi.fn(),saveDashboardPrefs:vi.fn(),getWorkspaceData:vi.fn(),saveWorkspaceData:vi.fn(),getTrustYouMetrics:vi.fn(),saveTrustYouMetrics:vi.fn(),getTrustYouHistory:vi.fn(),saveTrustYouHistory:vi.fn(),connectGithub:vi.fn()}));
 vi.mock('../src/services/firebase',()=>({auth:{},onAuthStateChanged:(a,cb)=>{cb(state.user);return()=>{};},signOut:vi.fn(),sendEmailVerification:vi.fn(),firebaseError:''}));vi.mock('../src/services/auth',()=>({connectGithub:state.connectGithub,authErrorMessage:e=>e.message}));vi.mock('../src/services/database',()=>({dbUtils:state}));vi.mock('../src/services/sync',()=>({startSync:()=>()=>{},subscribeSync:cb=>{cb({state:'offline',pending:0});return()=>{};},flushSync:vi.fn()}));
-afterEach(cleanup);beforeEach(()=>{vi.clearAllMocks();sessionStorage.clear();localStorage.clear();state.user={uid:'email-user',email:'user@example.com',displayName:'',photoURL:'',emailVerified:false};state.saveUserData.mockResolvedValue({success:true});state.getDashboardPrefs.mockResolvedValue({success:true,data:null});state.saveDashboardPrefs.mockResolvedValue({success:true,queued:true});state.getWorkspaceData.mockResolvedValue({success:true,data:null});state.saveWorkspaceData.mockResolvedValue({success:true,queued:true});state.getTrustYouMetrics.mockResolvedValue({success:true,data:null});state.saveTrustYouMetrics.mockResolvedValue({success:true,queued:true});});
+afterEach(cleanup);beforeEach(()=>{vi.clearAllMocks();sessionStorage.clear();localStorage.clear();state.user={uid:'email-user',email:'user@example.com',displayName:'',photoURL:'',emailVerified:false};state.saveUserData.mockResolvedValue({success:true});state.getDashboardPrefs.mockResolvedValue({success:true,data:null});state.saveDashboardPrefs.mockResolvedValue({success:true,queued:true});state.getWorkspaceData.mockResolvedValue({success:true,data:null});state.saveWorkspaceData.mockResolvedValue({success:true,queued:true});state.getTrustYouMetrics.mockResolvedValue({success:true,data:null});state.saveTrustYouMetrics.mockResolvedValue({success:true,queued:true});state.getTrustYouHistory.mockResolvedValue({success:true,data:null});state.saveTrustYouHistory.mockResolvedValue({success:true,queued:true});});
 it('allows email users to access the dashboard and save settings without GitHub',async()=>{window.history.replaceState({},'','/');render(<App/>);expect(await screen.findByRole('heading',{name:/Welcome back/})).toBeTruthy();await waitFor(()=>expect(state.saveUserData).toHaveBeenCalled());fireEvent.click(screen.getByRole('link',{name:'Settings',exact:true}));fireEvent.change(screen.getByLabelText('Workspace name'),{target:{value:'My workspace'}});fireEvent.click(screen.getByRole('button',{name:'Save Settings'}));await waitFor(()=>expect(state.saveDashboardPrefs).toHaveBeenCalledWith('email-user',{siteTitle:'My workspace',adminEmail:'zazo0man90@gmail.com'}));expect(await screen.findByText('My workspace',{selector:'.workspace-picker strong'})).toBeTruthy();});
 it('keeps the workspace available after cancelling GitHub linking',async()=>{window.history.replaceState({},'','/repositories');state.connectGithub.mockRejectedValue(new Error('Sign-in was closed'));render(<App/>);fireEvent.click(await screen.findByRole('button',{name:'Connect GitHub',exact:true}));expect(await screen.findByRole('alert')).toBeTruthy();expect(screen.getByRole('heading',{name:'Repositories'})).toBeTruthy();expect(screen.getByRole('button',{name:'Connect GitHub',exact:true}).disabled).toBe(false);});
 it('opens every demo menu and saves projects locally',async()=>{state.user=null;window.history.replaceState({},'','/');render(<App/>);fireEvent.click(await screen.findByRole('button',{name:/Explore the demo workspace/}));await screen.findByRole('heading',{name:/Welcome back/});for(const label of ['Projects','Skills','Repositories','Activity','Analytics','Team','Integrations','Settings','Administration']){fireEvent.click(screen.getByRole('link',{name:label,exact:true}));expect(await screen.findByRole('heading',{name:label,exact:true})).toBeTruthy();}fireEvent.click(screen.getByRole('link',{name:'Projects',exact:true}));fireEvent.click(screen.getByRole('button',{name:/New project/}));fireEvent.change(screen.getByLabelText('Project name'),{target:{value:'My next idea'}});fireEvent.click(screen.getByRole('button',{name:'Save project'}));expect(await screen.findByRole('heading',{name:'My next idea'})).toBeTruthy();expect(JSON.parse(localStorage.getItem('saad-demo-workspace')).projects.some(p=>p.name==='My next idea')).toBe(true);expect(state.saveWorkspaceData).not.toHaveBeenCalled();});
@@ -54,5 +55,30 @@ it('previews an official report and saves only after confirmation to the signed-
  await waitFor(()=>expect(state.saveTrustYouMetrics).toHaveBeenCalledWith('email-user',expect.objectContaining({
   source:'TrustYou CXP Analytics',from:'2025-01-01',through:'2025-11-04',hotels:[{hotel:'Sample Hotel',rps:87.5,reviews:17,responseRate:41,booking:8.5,tripadvisor:null}]
  })));
+ expect(state.saveWorkspaceData).not.toHaveBeenCalled();
+});
+
+
+it('imports a complete history snapshot once and filters it without refetching TrustYou',async()=>{
+ window.history.replaceState({},'','/analytics');render(<App/>);
+ await screen.findByText('No historical snapshots saved yet.');
+ const through='2026-01-08';
+ const rows=HOTELS.flatMap(hotel=>PERIODS.flatMap(period=>SOURCES.map((source,i)=>({
+  through,start:'2026-01-01',hotel,period,source,rps:85,reviews:i?1:15,surveys:i?null:6,nps:i?null:-10,npsResponses:i?null:5,responseRate:40
+ }))));
+ const csv=composeCSV(rows);
+ fireEvent.change(screen.getByLabelText('Official KPI CSV'),{target:{files:[{size:csv.length,text:async()=>csv}]}});
+ const save=await screen.findByRole('button',{name:'Save snapshot to history'});
+ expect(state.saveTrustYouHistory).not.toHaveBeenCalled();
+ fireEvent.click(save);
+ await waitFor(()=>expect(state.saveTrustYouHistory).toHaveBeenCalledWith('email-user',expect.any(String),expect.objectContaining({through,version:1})));
+ const area=screen.getByRole('region',{name:'TrustYou History'});
+ await waitFor(()=>expect(area.textContent).toContain('Showing 6 saved rows'));
+ fireEvent.change(screen.getByLabelText('Hotel',{selector:'#ty-history-hotel'}),{target:{value:HOTELS[0]}});
+ fireEvent.change(screen.getByLabelText('Period',{selector:'#ty-history-period'}),{target:{value:'YTD'}});
+ fireEvent.change(screen.getByLabelText('Metric',{selector:'#ty-history-metric'}),{target:{value:'nps'}});
+ expect(area.textContent).toContain('Showing 1 saved rows');
+ expect(area.textContent).toContain('-10.00');
+ expect(area.textContent).not.toContain('85.00');
  expect(state.saveWorkspaceData).not.toHaveBeenCalled();
 });
