@@ -80,5 +80,17 @@ it('imports a complete history snapshot once and filters it without refetching T
  expect(area.textContent).toContain('Showing 1 saved rows');
  expect(area.textContent).toContain('-10.00');
  expect(area.textContent).not.toContain('85.00');
+ const savedURL=URL.createObjectURL, revokedURL=URL.revokeObjectURL;
+ const create=vi.fn(()=> 'blob:trustyou-excel');
+ const click=vi.spyOn(HTMLAnchorElement.prototype,'click').mockImplementation(function(){
+  expect(this.download).toBe('trustyou-'+through+'.xlsx');
+ });
+ try{
+  URL.createObjectURL=create;URL.revokeObjectURL=vi.fn();
+  fireEvent.click(screen.getByRole('button',{name:'Download Excel'}));
+  expect(create).toHaveBeenCalledOnce();
+  expect(create.mock.calls[0][0].type).toBe('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  expect(click).toHaveBeenCalledOnce();
+ }finally{click.mockRestore();URL.createObjectURL=savedURL;URL.revokeObjectURL=revokedURL;}
  expect(state.saveWorkspaceData).not.toHaveBeenCalled();
 });
