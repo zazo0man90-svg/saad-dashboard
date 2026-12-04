@@ -34,3 +34,5 @@
 .trust-history-import{margin-top:1.1rem}
 .trust-history-import summary{cursor:pointer;font-weight:700}
 .trust-history-import input{display:block;max-width:100%;margin:.5rem 0}
+
+.trust-history-downloads{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.75rem}
