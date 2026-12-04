@@ -35,11 +35,15 @@ export function buildTrustYouExcel(rows,columns){
  const sets=[['Selected data',rows]];
  const groups=HOTELS.map((hotel,i)=>[hotelTabs[i],rows.filter(row=>row.hotel===hotel)]).filter(([,matches])=>matches.length);
  if(groups.length>1)sets.push(...groups);
+ return makeWorkbook(sets.map(([name,values])=>[name,sheet(values,columns)]));
+}
+
+function makeWorkbook(sets){
  const entries={};
  const put=(name,body)=>{entries[name]=strToU8(header+body);};
  const sheets=sets.map(([name,values],i)=>{
   const id=i+1;
-  put('xl/worksheets/sheet'+id+'.xml',sheet(values,columns));
+  put('xl/worksheets/sheet'+id+'.xml',values);
   return {id,name};
  });
  const rels=(items)=>'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+items.map(([id,type,target])=>'<Relationship Id="rId'+id+'" Type="'+REL+'/'+type+'" Target="'+target+'"/>').join('')+'</Relationships>';
@@ -50,4 +54,20 @@ export function buildTrustYouExcel(rows,columns){
  put('xl/workbook.xml','<workbook xmlns="'+NS+'" xmlns:r="'+REL+'"><sheets>'+sheets.map(({id,name})=>'<sheet name="'+xml(name)+'" sheetId="'+id+'" r:id="rId'+id+'"/>').join('')+'</sheets></workbook>');
  put('xl/styles.xml',styles);
  return zipSync(entries);
+}
+
+export function buildReputationExcel(report,sheets){
+ const result=sheets.map(({name,rows,months})=>{
+  const content=[
+   [name+' | Reputation Report '+report.year],
+   ['Through '+report.through+' (Dubai). Template = provided figures, not portal-verified. Blank = missing.'],
+   ['Metric',...months],
+   ...rows.map(({label,values})=>[label,...values])
+  ];
+  const data=content.map((values,i)=>'<row r="'+(i+1)+'">'+values.map((v,j)=>cell(v,letter(j)+(i+1),i===0||i===2?1:0)).join('')+'</row>').join('');
+  const cols='<cols><col min="1" max="1" width="34" customWidth="1"/><col min="2" max="13" width="12" customWidth="1"/></cols>';
+  const pane='<sheetViews><sheetView workbookViewId="0"><pane xSplit="1" ySplit="3" topLeftCell="B4" activePane="bottomRight" state="frozen"/></sheetView></sheetViews>';
+  return [name,'<worksheet xmlns="'+NS+'">'+pane+cols+'<sheetData>'+data+'</sheetData><mergeCells count="2"><mergeCell ref="A1:M1"/><mergeCell ref="A2:M2"/></mergeCells></worksheet>'];
+ });
+ return makeWorkbook(result);
 }
