@@ -43,3 +43,9 @@ The UI includes Overview, Projects, Repositories, Activity, Analytics, Team, Int
 The Skills menu catalogs all 10 workflows from [HospitalityOS hotel-ai-skills](https://github.com/hospitalityos/hotel-ai-skills). Search by task, filter by category, and star favorites. **Create brief** turns a property name, objective, and available context into an editable project with a prepared brief and a pinned link to the original skill guide. Open that project and expand **Hotel skill brief** to edit or copy it.
 
 This is a workflow library, not an installed Claude plugin or a connected AI execution service. Original instructions remain on the upstream repository; their proprietary content is not bundled or republished here. Favorites and project briefs use the existing per-user offline cache and Firebase outbox; demo changes stay local.
+
+## TrustYou hotel KPIs
+
+Under **Analytics → TrustYou hotel KPIs**, paste one row per hotel from the official TrustYou CXP Insights or Report Builder figures. Set the Dubai reporting end date and verify that the selected CXP period starts January 1. The table accepts CSV or cells copied from Excel, with the header displayed in the form. Blank optional fields show as unavailable. Preview before saving. Save replaces the snapshot for that signed-in user and uses the existing Firebase/offline queue; it does not edit other workspace settings. No guest review text or TrustYou login is required. The demo cannot save these figures.
+
+This is an import path, not automatic refresh. Do not substitute outputs from the separate unanswered-review GitHub workflow for official YTD metrics. Confirm Firebase's deployed access rules before storing non-public hotel data.

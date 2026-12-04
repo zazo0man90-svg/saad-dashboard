@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';import {render,screen,waitFor,fireEvent,cleanup} from '@testing-library/react';import App from '../src/App';
-const state=vi.hoisted(()=>({user:null,saveUserData:vi.fn(),getDashboardPrefs:vi.fn(),saveDashboardPrefs:vi.fn(),getWorkspaceData:vi.fn(),saveWorkspaceData:vi.fn(),connectGithub:vi.fn()}));
+const state=vi.hoisted(()=>({user:null,saveUserData:vi.fn(),getDashboardPrefs:vi.fn(),saveDashboardPrefs:vi.fn(),getWorkspaceData:vi.fn(),saveWorkspaceData:vi.fn(),getTrustYouMetrics:vi.fn(),saveTrustYouMetrics:vi.fn(),connectGithub:vi.fn()}));
 vi.mock('../src/services/firebase',()=>({auth:{},onAuthStateChanged:(a,cb)=>{cb(state.user);return()=>{};},signOut:vi.fn(),sendEmailVerification:vi.fn(),firebaseError:''}));vi.mock('../src/services/auth',()=>({connectGithub:state.connectGithub,authErrorMessage:e=>e.message}));vi.mock('../src/services/database',()=>({dbUtils:state}));vi.mock('../src/services/sync',()=>({startSync:()=>()=>{},subscribeSync:cb=>{cb({state:'offline',pending:0});return()=>{};},flushSync:vi.fn()}));
-afterEach(cleanup);beforeEach(()=>{vi.clearAllMocks();sessionStorage.clear();localStorage.clear();state.user={uid:'email-user',email:'user@example.com',displayName:'',photoURL:'',emailVerified:false};state.saveUserData.mockResolvedValue({success:true});state.getDashboardPrefs.mockResolvedValue({success:true,data:null});state.saveDashboardPrefs.mockResolvedValue({success:true,queued:true});state.getWorkspaceData.mockResolvedValue({success:true,data:null});state.saveWorkspaceData.mockResolvedValue({success:true,queued:true});});
+afterEach(cleanup);beforeEach(()=>{vi.clearAllMocks();sessionStorage.clear();localStorage.clear();state.user={uid:'email-user',email:'user@example.com',displayName:'',photoURL:'',emailVerified:false};state.saveUserData.mockResolvedValue({success:true});state.getDashboardPrefs.mockResolvedValue({success:true,data:null});state.saveDashboardPrefs.mockResolvedValue({success:true,queued:true});state.getWorkspaceData.mockResolvedValue({success:true,data:null});state.saveWorkspaceData.mockResolvedValue({success:true,queued:true});state.getTrustYouMetrics.mockResolvedValue({success:true,data:null});state.saveTrustYouMetrics.mockResolvedValue({success:true,queued:true});});
 it('allows email users to access the dashboard and save settings without GitHub',async()=>{window.history.replaceState({},'','/');render(<App/>);expect(await screen.findByRole('heading',{name:/Welcome back/})).toBeTruthy();await waitFor(()=>expect(state.saveUserData).toHaveBeenCalled());fireEvent.click(screen.getByRole('link',{name:'Settings',exact:true}));fireEvent.change(screen.getByLabelText('Workspace name'),{target:{value:'My workspace'}});fireEvent.click(screen.getByRole('button',{name:'Save Settings'}));await waitFor(()=>expect(state.saveDashboardPrefs).toHaveBeenCalledWith('email-user',{siteTitle:'My workspace',adminEmail:'zazo0man90@gmail.com'}));expect(await screen.findByText('My workspace',{selector:'.workspace-picker strong'})).toBeTruthy();});
 it('keeps the workspace available after cancelling GitHub linking',async()=>{window.history.replaceState({},'','/repositories');state.connectGithub.mockRejectedValue(new Error('Sign-in was closed'));render(<App/>);fireEvent.click(await screen.findByRole('button',{name:'Connect GitHub',exact:true}));expect(await screen.findByRole('alert')).toBeTruthy();expect(screen.getByRole('heading',{name:'Repositories'})).toBeTruthy();expect(screen.getByRole('button',{name:'Connect GitHub',exact:true}).disabled).toBe(false);});
 it('opens every demo menu and saves projects locally',async()=>{state.user=null;window.history.replaceState({},'','/');render(<App/>);fireEvent.click(await screen.findByRole('button',{name:/Explore the demo workspace/}));await screen.findByRole('heading',{name:/Welcome back/});for(const label of ['Projects','Skills','Repositories','Activity','Analytics','Team','Integrations','Settings','Administration']){fireEvent.click(screen.getByRole('link',{name:label,exact:true}));expect(await screen.findByRole('heading',{name:label,exact:true})).toBeTruthy();}fireEvent.click(screen.getByRole('link',{name:'Projects',exact:true}));fireEvent.click(screen.getByRole('button',{name:/New project/}));fireEvent.change(screen.getByLabelText('Project name'),{target:{value:'My next idea'}});fireEvent.click(screen.getByRole('button',{name:'Save project'}));expect(await screen.findByRole('heading',{name:'My next idea'})).toBeTruthy();expect(JSON.parse(localStorage.getItem('saad-demo-workspace')).projects.some(p=>p.name==='My next idea')).toBe(true);expect(state.saveWorkspaceData).not.toHaveBeenCalled();});
@@ -40,4 +40,19 @@ it.each(['signed-in', 'demo'])('shows TrustYou Automation in the %s Projects wor
  }
  const card = await screen.findByRole('link', {name: /TrustYou Automation/});
  expect(card.getAttribute('href')).toBe('https://github.com/zazo0man90-svg/trustyou-automation/actions');
+});
+
+it('previews an official report and saves only after confirmation to the signed-in account',async()=>{
+ window.history.replaceState({},'','/analytics');render(<App/>);
+ await screen.findByText('No official snapshot has been imported.');
+ fireEvent.change(screen.getByLabelText('Report end date (Dubai)'),{target:{value:'2025-11-04'}});
+ fireEvent.change(screen.getByLabelText('TrustYou KPI table'),{target:{value:'Hotel,RPS,Reviews,Response Rate,Booking.com /10,Tripadvisor /5\nSample Hotel,87.5,17,41%,8.5,'}});
+ fireEvent.click(screen.getByRole('button',{name:'Preview import'}));
+ expect(await screen.findByRole('rowheader',{name:'Sample Hotel'})).toBeTruthy();
+ expect(state.saveTrustYouMetrics).not.toHaveBeenCalled();
+ fireEvent.click(screen.getByRole('button',{name:'Save official snapshot'}));
+ await waitFor(()=>expect(state.saveTrustYouMetrics).toHaveBeenCalledWith('email-user',expect.objectContaining({
+  source:'TrustYou CXP Analytics',from:'2025-01-01',through:'2025-11-04',hotels:[{hotel:'Sample Hotel',rps:87.5,reviews:17,responseRate:41,booking:8.5,tripadvisor:null}]
+ })));
+ expect(state.saveWorkspaceData).not.toHaveBeenCalled();
 });
