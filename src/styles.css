@@ -49,3 +49,36 @@
 .reputation-table th,.reputation-table td { border-bottom:1px solid #d3ddda;padding:.55rem .45rem;text-align:right;white-space:nowrap; }
 .reputation-table thead th { background:#e8f2ee;color:#124741; }
 .reputation-table th:first-child { text-align:left;position:sticky;left:0;background:#edf5f2;color:#124741; }
+
+.reputation-report .sr-only {position:absolute;width:1px;height:1px;border:0;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;}
+.reputation-switch {display:flex;gap:.3rem;flex-wrap:wrap;}
+.reputation-paper {background:#fff;color:#121212;border:1px solid #bfc6c3;padding:10px;border-radius:3px;}
+.reputation-masthead {min-height:72px;position:relative;display:flex;align-items:center;justify-content:center;padding:9px 10px;margin-bottom:4px;}
+.reputation-masthead img {max-height:66px;max-width:145px;position:absolute;left:2px;object-fit:contain;}
+.reputation-masthead h2 {font:400 1.5rem/1.2 Arial,sans-serif;margin:0;text-align:center;}
+.reputation-spread {display:grid;grid-template-columns:minmax(0,3fr) minmax(250px,1fr);gap:10px;}
+.reputation-main {min-width:0;}
+.hotel-template {border-collapse:collapse;width:100%;min-width:1030px;font:11px/1.2 Arial,sans-serif;font-variant-numeric:tabular-nums;color:#111;background:#fff;}
+.hotel-template td,.hotel-template th {padding:3px 4px;border:1px solid #202020;text-align:center;white-space:nowrap;}
+.hotel-template th:first-child {text-align:left;position:sticky;left:0;background:#fff;}
+.hotel-template thead th,.hotel-template thead th:first-child,.hotel-template .rr-peach th,.hotel-template .rr-ota th:first-child {background:#f5c7ab;}
+.hotel-template .rr-group th {background:#d9e8f6;font-weight:bold;}
+.hotel-template .rr-gray th {background:#ddd;font-weight:normal;}
+.hotel-template .rr-separator th {background:#111;height:6px;padding:0;}
+.hotel-template .rr-basic th,.hotel-template .rr-count th {font-weight:normal;}
+.hotel-template tr.rr-score td,.hotel-template tr.rr-ota td {font-weight:bold;}
+.hotel-template td:nth-child(14),.hotel-template td:nth-child(n+16) {color:#117124;}
+.reputation-lower,.reputation-ota {display:grid;gap:8px;align-content:start;}
+.reputation-lower {grid-template-columns:repeat(2,minmax(0,1fr));margin-top:8px;}
+.reputation-chart {margin:0;padding:8px 6px;border:1px solid #ddd;min-width:0;text-align:center;font:11px/1.2 Arial,sans-serif;color:#414141;background:#fff;}
+.reputation-chart figcaption {font-size:12px;}
+.reputation-chart svg {width:100%;display:block;}
+.reputation-chart svg text {fill:#4e4e4e;font:10px Arial,sans-serif;}
+.reputation-key {display:flex;justify-content:center;gap:.6rem;font-size:9px;flex-wrap:wrap;}
+.reputation-key i {width:8px;height:6px;display:inline-block;margin-right:3px;}
+.reputation-foot {margin-top:12px;}
+.reputation-foot summary {cursor:pointer;margin-bottom:7px;}
+.rr-counts {min-width:660px;}
+@media(max-width:1480px){.reputation-spread{grid-template-columns:minmax(0,1fr);}.reputation-ota{grid-template-columns:repeat(3,minmax(0,1fr));}}
+@media(max-width:700px){.reputation-masthead{padding-left:98px;}.reputation-masthead img{max-width:86px;max-height:55px;}.reputation-masthead h2{font-size:1.15rem;}.reputation-lower,.reputation-ota{grid-template-columns:minmax(0,1fr);}.reputation-paper{padding:5px;}}
+@media print {.reputation-controls,.workspace-shell>.sidebar,.topbar,.workspace-footer,.reputation-foot,.reputation-report>.panel-heading {display:none!important;}.reputation-paper{border:0;}.hotel-template{min-width:0;font-size:7px;}.hotel-template td,.hotel-template th{padding:2px;}.reputation-scroll{overflow:visible;}.reputation-ota{grid-template-columns:repeat(3,minmax(0,1fr));}}
