@@ -1,0 +1,69 @@
+import {initializeTestEnvironment,assertSucceeds,assertFails} from '@firebase/rules-unit-testing';
+import {readFileSync} from 'fs';
+import {ref,get,set,remove} from 'firebase/database';
+import {test,before,after} from 'node:test';
+
+const ADMIN='uid-admin', OTHER='uid-other', BOT='uid-bot';
+let env;
+before(async()=>{
+ env=await initializeTestEnvironment({projectId:'demo-saad',database:{host:'127.0.0.1',port:9000,rules:readFileSync('database.rules.json','utf8').replaceAll('__ADMIN_EMAIL__','admin@example.test')}});
+ await env.withSecurityRulesDisabled(async c=>{
+  const db=c.database();
+  await set(ref(db,'system/automationUid'),BOT);
+  await set(ref(db,'users/'+ADMIN+'/workspace'),{projects:'private'});
+  await set(ref(db,'users/'+ADMIN+'/trustYouHistory/old'),{version:1,through:'2026-02-09',rows:{0:{hotel:'x'}}});
+ });
+});
+after(()=>env.cleanup());
+const as=(uid,claims)=>uid?env.authenticatedContext(uid,claims).database():env.unauthenticatedContext().database();
+const adminClaims={email:'admin@example.test',email_verified:true};
+const snap={version:1,through:'2026-02-10',rows:{0:{hotel:'x'}}};
+
+test('unauthenticated cannot read or write anything',async()=>{
+ const db=as(null);
+ await assertFails(get(ref(db,'users/'+ADMIN+'/workspace')));
+ await assertFails(get(ref(db,'users/'+ADMIN+'/trustYouHistory')));
+ await assertFails(set(ref(db,'users/'+ADMIN+'/workspace/x'),1));
+ await assertFails(get(ref(db,'.info/x'))).catch(()=>{});
+});
+test('verified admin reads and writes own data',async()=>{
+ const db=as(ADMIN,adminClaims);
+ await assertSucceeds(get(ref(db,'users/'+ADMIN+'/workspace')));
+ await assertSucceeds(set(ref(db,'users/'+ADMIN+'/workspace/note'),'ok'));
+ await assertSucceeds(set(ref(db,'users/'+ADMIN+'/trustYouHistory/s1'),snap));
+});
+test('admin email without verification is denied',async()=>{
+ const db=as(ADMIN,{email:'admin@example.test',email_verified:false});
+ await assertFails(get(ref(db,'users/'+ADMIN+'/workspace')));
+});
+test('ordinary signed-in user is denied, even on their own uid',async()=>{
+ const db=as(OTHER,{email:'someone@example.com',email_verified:true});
+ await assertFails(get(ref(db,'users/'+OTHER+'/workspace')));
+ await assertFails(set(ref(db,'users/'+OTHER+'/workspace/x'),1));
+ await assertFails(get(ref(db,'users/'+ADMIN+'/workspace')));
+});
+test('admin cannot reach another uid',async()=>{
+ const db=as(ADMIN,adminClaims);
+ await assertFails(get(ref(db,'users/'+OTHER+'/workspace')));
+});
+test('automation account: read and add snapshots only, nothing else',async()=>{
+ const db=as(BOT,{email:'bot@example.com',email_verified:true});
+ await assertSucceeds(get(ref(db,'users/'+ADMIN+'/trustYouHistory')));
+ await assertSucceeds(set(ref(db,'users/'+ADMIN+'/trustYouHistory/new1'),snap));
+ await assertFails(set(ref(db,'users/'+ADMIN+'/trustYouHistory/new1'),{...snap,through:'2026-02-11'})); // no overwrite
+ await assertFails(set(ref(db,'users/'+ADMIN+'/trustYouHistory/old'),snap)); // no overwrite
+ await assertFails(remove(ref(db,'users/'+ADMIN+'/trustYouHistory/old')));
+ await assertFails(get(ref(db,'users/'+ADMIN+'/workspace')));
+ await assertFails(set(ref(db,'users/'+ADMIN+'/workspace/x'),1));
+ await assertFails(set(ref(db,'system/automationUid'),'uid-bot2'));
+});
+test('malformed snapshot is rejected',async()=>{
+ const db=as(BOT,{});
+ await assertFails(set(ref(db,'users/'+ADMIN+'/trustYouHistory/bad1'),{version:2,through:'2026-02-10',rows:{}}));
+ await assertFails(set(ref(db,'users/'+ADMIN+'/trustYouHistory/bad2'),{version:1,through:'tomorrow',rows:{}}));
+ await assertFails(set(ref(db,'users/'+ADMIN+'/trustYouHistory/bad3'),'text'));
+});
+test('system node is not readable or writable by clients',async()=>{
+ await assertFails(get(ref(as(ADMIN,adminClaims),'system/automationUid')));
+ await assertFails(set(ref(as(ADMIN,adminClaims),'system/automationUid'),ADMIN));
+});

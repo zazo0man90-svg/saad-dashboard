@@ -97,6 +97,26 @@ it('imports a complete history snapshot once and filters it without refetching T
   expect(create.mock.calls[0][0].type).toBe('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
   expect(click).toHaveBeenCalledOnce();
  }finally{click.mockRestore();URL.createObjectURL=savedURL;URL.revokeObjectURL=revokedURL;}
+ // PDF export of the same filtered selection (RPS + Reviews, Mercure YTD)
+ const pdfCreate=vi.fn(()=> 'blob:trustyou-pdf');
+ const pdfClick=vi.spyOn(HTMLAnchorElement.prototype,'click').mockImplementation(function(){
+  expect(this.download).toBe('trustyou-'+through+'.pdf');
+ });
+ try{
+  URL.createObjectURL=pdfCreate;URL.revokeObjectURL=vi.fn();
+  fireEvent.click(screen.getByRole('button',{name:'Download PDF'}));
+  expect(pdfCreate).toHaveBeenCalledOnce();
+  const blob=pdfCreate.mock.calls[0][0];
+  expect(blob.type).toBe('application/pdf');
+  const text=new TextDecoder('latin1').decode(await new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(new Uint8Array(r.result));r.onerror=rej;r.readAsArrayBuffer(blob);}));
+  expect(text.startsWith('%PDF-1.4')).toBe(true);
+  expect(text).toContain('Data through '+through);
+  expect(text).toContain(HOTELS[0]);
+  expect(text).not.toContain(HOTELS[1]);
+  expect(text).not.toContain('(NPS responses) Tj');
+  expect(text).toContain('(Reviews) Tj');
+  expect(pdfClick).toHaveBeenCalledOnce();
+ }finally{pdfClick.mockRestore();URL.createObjectURL=savedURL;URL.revokeObjectURL=revokedURL;}
  expect(state.saveWorkspaceData).not.toHaveBeenCalled();
 });
 

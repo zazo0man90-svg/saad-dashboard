@@ -3,6 +3,8 @@ import {dbUtils} from '../services/database';
 import {HOTELS,PERIODS,SOURCES,parseHistoryCSV,normalizeSaved,composeCSV} from '../services/trustYouHistory';
 
 import {buildTrustYouExcel,EXCEL_MIME} from '../services/trustYouExcel';
+import {buildTrustYouPdf,PDF_MIME} from '../services/trustYouPdf';
+import TrustYouReports from './TrustYouReports';
 
 const specs=[['rps','RPS'],['reviews','Reviews'],['responseRate','Response rate'],['surveys','Survey submitted'],['nps','NPS'],['npsResponses','NPS responses']];
 const fmt=(x,id)=>typeof x==='number'?x.toLocaleString('en-US',{minimumFractionDigits:['rps','nps','responseRate'].includes(id)?2:0,maximumFractionDigits:2})+(id==='responseRate'?'%':''):'—';
@@ -49,19 +51,20 @@ export default function TrustYouHistory({uid,demo,connection}){
  const requiredCounts=metric==='nps'?['reviews','npsResponses']:['reviews'];
  const columns=metric?specs.filter(([id])=>id===metric||requiredCounts.includes(id)):specs;
  const [exportError,setExportError]=useState('');
- const download=(asExcel=false)=>{
+ const download=(kind='csv')=>{
+  const asExcel=kind==='xlsx',asPdf=kind==='pdf';
   setExportError('');
   try{
-   const content=asExcel?buildTrustYouExcel(rows,columns):composeCSV(rows);
+   const content=asPdf?buildTrustYouPdf(rows,columns,{filters:[hotel||'All hotels',period||'MTD and YTD',source||'all sources',metric?specs.find(([i])=>i===metric)[1]:'all metrics'].join(', ')}):asExcel?buildTrustYouExcel(rows,columns):composeCSV(rows);
    const stamp=rows.every(r=>r.through===rows[0]?.through)?rows[0].through:'history';
-   const output=URL.createObjectURL(new Blob([content],{type:asExcel?EXCEL_MIME:'text/csv;charset=utf-8'}));
+   const output=URL.createObjectURL(new Blob([content],{type:asPdf?PDF_MIME:asExcel?EXCEL_MIME:'text/csv;charset=utf-8'}));
    const a=document.createElement('a');a.href=output;
-   a.download=asExcel?'trustyou-'+stamp+'.xlsx':'trustyou-history-selection.csv';
+   a.download=asPdf?'trustyou-'+stamp+'.pdf':asExcel?'trustyou-'+stamp+'.xlsx':'trustyou-history-selection.csv';
    document.body.append(a);a.click();a.remove();
    const release=URL.revokeObjectURL.bind(URL);setTimeout(()=>release(output),1000);
   }catch{setExportError('Could not create the download. Try a smaller selection.');}
  };
- return <section className="panel trustyou-panel" aria-label="TrustYou History">
+ return <><section className="panel trustyou-panel" aria-label="TrustYou History">
    <div className="panel-heading"><h2>TrustYou History</h2>{!demo&&<span className="badge">{history.length} saved</span>}</div>
    <p className="section-note">Only one snapshot is shown and exported at a time. Review counts stay visible with any metric. NPS also shows its own response count.</p>
    {demo?<p className="section-note">Sign in to save and browse your private history.</p>:<>
@@ -79,11 +82,12 @@ export default function TrustYouHistory({uid,demo,connection}){
      <Menu id="ty-history-source" label="Source" value={source} onChange={setSource}><option value="">Show all source rows</option>{SOURCES.map(s=><option key={s}>{s}</option>)}</Menu>
      <Menu id="ty-history-metric" label="Metric" value={metric} onChange={setMetric}><option value="">All metrics</option>{specs.map(([i,l])=><option key={i} value={i}>{l}</option>)}</Menu>
     </div>
-    {loading?<p role="status">Loading snapshot history…</p>:readError?<p role="alert">History could not load: {readError}</p>:rows.length?<><div className="trustyou-table"><table><caption className="trustyou-caption">Showing {rows.length} saved rows · Dubai dates</caption><thead><tr>{['Through','From','Hotel','Period','Source',...columns.map(([,l])=>l)].map(x=><th key={x} scope="col">{x}</th>)}</tr></thead><tbody>{rows.map(r=><tr key={r.key}><td>{r.through}</td><td>{r.start}</td><th scope="row">{r.hotel}</th><td>{r.period}</td><td>{r.source}</td>{columns.map(([id])=><td key={id}>{id==='rps'&&r.reviews===0||id==='nps'&&r.npsResponses===0?'N/A':fmt(r[id],id)}</td>)}</tr>)}</tbody></table></div><div className="trust-history-downloads"><button type="button" className="button primary" onClick={()=>download(true)}>Download Excel</button><button type="button" className="button secondary" onClick={()=>download()}>Download filtered CSV</button></div>{exportError&&<p role="alert">{exportError}</p>}</>:<p>{history.length?'No rows match these filters.':'No historical snapshots saved yet.'}</p>}
+    {loading?<p role="status">Loading snapshot history…</p>:readError?<p role="alert">History could not load: {readError}</p>:rows.length?<><div className="trustyou-table"><table><caption className="trustyou-caption">Showing {rows.length} saved rows · Dubai dates</caption><thead><tr>{['Through','From','Hotel','Period','Source',...columns.map(([,l])=>l)].map(x=><th key={x} scope="col">{x}</th>)}</tr></thead><tbody>{rows.map(r=><tr key={r.key}><td>{r.through}</td><td>{r.start}</td><th scope="row">{r.hotel}</th><td>{r.period}</td><td>{r.source}</td>{columns.map(([id])=><td key={id}>{id==='rps'&&r.reviews===0||id==='nps'&&r.npsResponses===0?'N/A':fmt(r[id],id)}</td>)}</tr>)}</tbody></table></div><div className="trust-history-downloads"><button type="button" className="button primary" onClick={()=>download('xlsx')}>Download Excel</button><button type="button" className="button primary" onClick={()=>download('pdf')}>Download PDF</button><button type="button" className="button secondary" onClick={()=>download('csv')}>Download filtered CSV</button></div>{exportError&&<p role="alert">{exportError}</p>}</>:<p>{history.length?'No rows match these filters.':'No historical snapshots saved yet.'}</p>}
     <details className="trust-history-import"><summary>Import a dated scan</summary><p className="section-note">Choose the complete official KPI CSV from the GitHub report or a collected baseline. A filtered export is not a complete scan. Imports contain hotel totals only; don’t upload raw reviews.</p><label htmlFor="ty-history-file">Official KPI CSV</label><input id="ty-history-file" type="file" accept=".csv,text/csv" onChange={e=>{readFile(e.target.files?.[0]);e.target.value='';}}/>
     {preview&&<div><p><strong>{preview.through}</strong> · {preview.rows.length} validated rows across 3 hotels.</p><button type="button" className="button primary" onClick={save} disabled={loading||!!readError||busy}>Save snapshot to history</button></div>}
     {error&&<p role="alert">{error}</p>}{status&&<p role="status">{status}</p>}
     </details>
    </>}
- </section>;
+ </section><TrustYouReports/></>;
 }
+

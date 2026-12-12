@@ -2,10 +2,21 @@
   "rules": {
     ".read": false,
     ".write": false,
+    "system": {
+      ".read": false,
+      ".write": false
+    },
     "users": {
       "$uid": {
-        ".read": "auth != null && auth.uid === $uid",
-        ".write": "auth != null && auth.uid === $uid"
+        ".read": "auth != null && auth.uid === $uid && auth.token.email === '__ADMIN_EMAIL__' && auth.token.email_verified === true",
+        ".write": "auth != null && auth.uid === $uid && auth.token.email === '__ADMIN_EMAIL__' && auth.token.email_verified === true",
+        "trustYouHistory": {
+          ".read": "auth != null && (auth.uid === $uid && auth.token.email === '__ADMIN_EMAIL__' && auth.token.email_verified === true || auth.uid === root.child('system/automationUid').val())",
+          "$snapshotId": {
+            ".write": "auth != null && (auth.uid === $uid && auth.token.email === '__ADMIN_EMAIL__' && auth.token.email_verified === true || auth.uid === root.child('system/automationUid').val() && !data.exists())",
+            ".validate": "!newData.exists() || (newData.hasChildren(['version', 'through', 'rows']) && newData.child('version').val() === 1 && newData.child('through').isString() && newData.child('through').val().matches(/^20[0-9][0-9]-[0-9][0-9]-[0-9][0-9]$/))"
+          }
+        }
       }
     }
   }
