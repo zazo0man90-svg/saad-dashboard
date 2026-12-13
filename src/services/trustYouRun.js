@@ -121,21 +121,74 @@ export function createDispatcher({ token, proxyUrl, getIdToken } = {}) {
   };
 }
 
-// Flatten GitHub jobs/steps + Firebase trustYouRuns/<tag> into terminal lines.
-export function statusLines({ run, jobs = [], fbRun }) {
+// ---- Live progress model: everything GitHub + Firebase expose ----
+export const fmtDuration = ms => {
+  if (!Number.isFinite(ms) || ms < 0) return '';
+  const s = Math.round(ms / 1000);
+  return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`;
+};
+const stepMs = step => step?.started_at
+  ? (step.completed_at ? Date.parse(step.completed_at) : Date.now()) - Date.parse(step.started_at) : NaN;
+export const stepState = x => !x ? 'queued'
+  : x.conclusion === 'success' ? 'done'
+  : x.conclusion ? (x.conclusion === 'skipped' ? 'skipped' : 'failed')
+  : x.status === 'in_progress' ? 'running' : 'queued';
+const ICON = { done: '✓', failed: '✗', running: '◐', queued: '○', skipped: '↷' };
+
+// Flatten GitHub run/jobs/steps + Firebase trustYouRuns/<tag> into terminal
+// lines — queued steps, timings, phase, per-hotel/report progress included.
+export function statusLines({ run, jobs = [], fbRun } = {}) {
   const lines = [];
-  if (run) lines.push(`GitHub run #${run.run_number} — ${run.status}${run.conclusion ? ' / ' + run.conclusion : ''}`);
-  for (const job of jobs)
+  if (run) {
+    lines.push(`GitHub run #${run.run_number ?? '?'} — ${run.status}${run.conclusion ? ' / ' + run.conclusion : ''}` +
+      (run.head_branch ? ` · branch ${run.head_branch}` : '') + (run.event ? ` · ${run.event}` : ''));
+    if (run.created_at) lines.push(`  queued ${run.created_at}${run.run_started_at ? ' · started ' + run.run_started_at : ''}`);
+  }
+  for (const job of jobs) {
+    lines.push(`${ICON[stepState(job)]} job ${job.name} — ${job.status}${job.conclusion ? ' / ' + job.conclusion : ''}` +
+      (Number.isFinite(stepMs(job)) ? ` (${fmtDuration(stepMs(job))})` : ''));
     for (const step of job.steps || [])
-      if (step.status !== 'queued')
-        lines.push(`${step.conclusion === 'success' ? '✓' : step.conclusion === 'failure' ? '✗' : '…'} ${step.name}${step.conclusion ? ' (' + step.conclusion + ')' : ''}`);
+      lines.push(`  ${ICON[stepState(step)]} ${step.number ? step.number + '. ' : ''}${step.name} — ${step.status}` +
+        `${step.conclusion ? ' / ' + step.conclusion : ''}` +
+        (Number.isFinite(stepMs(step)) && step.status !== 'queued' ? ` (${fmtDuration(stepMs(step))})` : ''));
+  }
   if (fbRun) {
-    if (fbRun.state) lines.push(`TrustYou pull: ${fbRun.state}${fbRun.note ? ' — ' + fbRun.note : ''}`);
+    if (fbRun.state || fbRun.phase)
+      lines.push(`TrustYou pull: ${fbRun.state || ''}${fbRun.phase ? ' · phase ' + fbRun.phase : ''}${fbRun.note ? ' — ' + fbRun.note : ''}`);
+    for (const [hotel, reports] of Object.entries(fbRun.progress || {}))
+      lines.push(`  ${hotel}: ` + Object.entries(reports || {}).map(([r, st]) => `${r}=${st}`).join(' · '));
     for (const [hotel, h] of Object.entries(fbRun.hotels || {}))
       lines.push(`  ${hotel}: ${h.state || ''}${h.note ? ' — ' + h.note : ''}`);
+    if (fbRun.summary && Object.keys(fbRun.summary).length)
+      lines.push('  summary: ' + Object.entries(fbRun.summary).map(([k, v]) => `${k}=${v}`).join(' · '));
+    if (fbRun.error) lines.push('  ✗ ' + fbRun.error);
     for (const line of fbRun.log || []) lines.push('  ' + line);
   }
   return lines;
+}
+
+// Checklist + percent for the animated progress UI.
+export function progressModel({ run, jobs = [], fbRun, phase = 'idle', hotels = [], periods = [] } = {}) {
+  const steps = jobs.flatMap(j => (j.steps || []).map(s => ({
+    name: s.name, state: stepState(s), duration: fmtDuration(stepMs(s)),
+  })));
+  const done = steps.filter(s => ['done', 'skipped'].includes(s.state)).length;
+  const hotelRows = hotels.map(([id, label]) => {
+    const prog = fbRun?.progress?.[label] || fbRun?.progress?.[id] || {};
+    const vals = Object.values(prog);
+    const state = vals.some(v => v === 'error') ? 'failed'
+      : vals.length && vals.every(v => v === 'done') ? 'done'
+      : vals.some(v => v === 'running' || v === 'done') ? 'running' : 'queued';
+    return { id, label, state, reports: prog };
+  });
+  let percent = steps.length ? Math.round((done / steps.length) * 100) : 0;
+  if (phase === 'dispatching') percent = Math.max(percent, 4);
+  if (phase === 'running' && !steps.length) percent = Math.max(percent, 10);
+  if (phase === 'success') percent = 100;
+  return { steps, hotels: hotelRows, periods, percent,
+    current: steps.find(s => s.state === 'running')?.name || fbRun?.phase || '',
+    runStatus: run ? `${run.status}${run.conclusion ? ' / ' + run.conclusion : ''}` : '',
+    fbState: fbRun?.state || '', fbPhase: fbRun?.phase || '' };
 }
 
 export const isTerminal = run =>
