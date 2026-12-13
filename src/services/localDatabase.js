@@ -8,3 +8,8 @@ export async function pendingWrites(uid){const db=await open();return value(db.t
 export async function enqueueWrite(uid,path,method,data){const db=await open(),t=db.transaction(['documents','outbox'],'readwrite'),complete=done(t),store=t.objectStore('documents'),doc=await value(store.get(uid));const op={uid,path,method,data:structuredClone(data),createdAt:new Date().toISOString()};store.put({uid,data:apply(doc?.data,op)});t.objectStore('outbox').add(op);await complete;}
 export async function acknowledgeWrite(id){const db=await open(),t=db.transaction('outbox','readwrite'),complete=done(t);t.objectStore('outbox').delete(id);await complete;}
 export async function cacheRemoteDocument(uid,doc){const db=await open(),t=db.transaction(['documents','outbox'],'readwrite'),complete=done(t);const queue=await value(t.objectStore('outbox').index('uid').getAll(uid));let merged=doc||{};for(const op of queue)merged=apply(merged,op);t.objectStore('documents').put({uid,data:merged});await complete;return merged;}
+
+// Removes this account's cached copy of its data from the browser, but only when
+// nothing is waiting to sync. Unsynced writes are never discarded: they stay until
+// they reach Firebase, and the cache is cleared on a later sign-out.
+export async function clearLocalPrivateData(uid){const db=await open(),pending=(await pendingWrites(uid)).length;if(pending)return {cleared:false,pending};const t=db.transaction('documents','readwrite'),complete=done(t);t.objectStore('documents').delete(uid);await complete;return {cleared:true,pending:0};}
