@@ -61,6 +61,8 @@ export default function TrustYouRunTerminal({ uid, admin, demo }) {
 
   if (!admin) return null;
   const busy = ['dispatching', 'running'].includes(phase);
+  const isPartial = hotels.length < HOTEL_IDS.length || period !== 'MTD,YTD'
+    || reports.length < REPORT_IDS.length;
   const log = text => setLines(cur => [...cur, { at: stamp(), text }]);
   const toggle = (list, set, id) => set(list.includes(id) ? list.filter(x => x !== id) : [...list, id]);
 
@@ -168,6 +170,9 @@ export default function TrustYouRunTerminal({ uid, admin, demo }) {
         </div>
       </div>
 
+      {isPartial && <p className="section-note" role="note">⚠ Partial selection: {dryRun
+        ? 'dry run validates the partial pull only, nothing publishes.'
+        : 'live publish merges these rows into the latest snapshot (matching hotel/period/source replaced, other rows kept). Custom-date pulls cannot merge — use dry run for those.'}</p>}
       <div className="trust-history-downloads">
         <button type="button" className={'button primary run-start' + (busy ? ' is-busy' : '')} disabled={busy} onClick={start}>
           {busy ? <><span className="run-spinner" aria-hidden="true" /> Pulling… {fmtDuration(elapsed)}</> : '▶ Start TrustYou pull'}
