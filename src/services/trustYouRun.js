@@ -6,6 +6,21 @@
 export const RUN_REPO = 'zazo0man90-svg/trustyou-automation';
 export const RUN_WORKFLOW = 'trustyou-kpi.yml';
 export const PAT_KEY = 'saad-trustyou-run-pat';
+export const PROXY_KEY = 'saad-trustyou-proxy-url';
+// Render proxy (PAT server-side) preferred; device PAT is fallback only.
+let proxyMemory = '';
+export const getProxyUrl = () => {
+  let saved = proxyMemory;
+  try { saved = localStorage.getItem(PROXY_KEY) || saved; } catch { /* no storage */ }
+  return (import.meta.env?.VITE_TRUSTYOU_PROXY_URL || saved || '').trim().replace(/\/$/, '');
+};
+export const setProxyUrl = url => {
+  const clean = String(url || '').trim().replace(/\/$/, '');
+  if (clean && !/^https:\/\//.test(clean)) throw new Error('Proxy URL must start with https://');
+  proxyMemory = clean;
+  try { if (clean) localStorage.setItem(PROXY_KEY, clean); else localStorage.removeItem(PROXY_KEY); } catch { /* no storage */ }
+  return clean;
+};
 export const HISTORY_KEY = 'saad-trustyou-run-history';
 export const HOTEL_IDS = [
   ['mercure', 'Mercure Dubai Deira'],
@@ -66,23 +81,30 @@ export const verifyPat = async token => {
   return true;
 };
 
-// Dispatcher abstraction: device PAT now, server proxy later (same interface).
+// Dispatcher abstraction: Render proxy preferred (PAT server-side, Firebase
+// ID token auth), device PAT fallback. Same interface either way.
 export function createDispatcher({ token, proxyUrl, getIdToken } = {}) {
   if (proxyUrl) {
-    const call = async (action, payload) => {
-      const res = await fetch(proxyUrl, {
-        method: 'POST',
+    const base = proxyUrl.replace(/\/$/, '');
+    const call = async (path, init = {}) => {
+      const res = await fetch(base + path, {
+        ...init,
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await getIdToken()}` },
-        body: JSON.stringify({ action, ...payload }),
       });
-      if (!res.ok) throw new Error(`Run proxy failed (${res.status}).`);
-      return res.json();
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `Run proxy failed (${res.status}).`);
+      return data;
     };
+    let lastJobs = [];
     return {
-      verify: () => call('verify', {}),
-      dispatch: inputs => call('dispatch', { inputs }),
-      findRun: tag => call('findRun', { tag }),
-      jobs: runId => call('jobs', { runId }),
+      verify: () => call('/verify'),
+      dispatch: inputs => call('/dispatch', { method: 'POST', body: JSON.stringify({ inputs }) }),
+      findRun: async tag => {
+        const data = await call(`/runs/${encodeURIComponent(tag)}`);
+        lastJobs = data.jobs || [];
+        return data.run || null;
+      },
+      jobs: async () => lastJobs,
     };
   }
   return {

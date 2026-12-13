@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { dbUtils } from '../services/database';
+import { auth } from '../services/firebase';
 import {
-  HOTEL_IDS, REPORT_IDS, PAT_KEY, buildInputs, createDispatcher, isTerminal,
+  HOTEL_IDS, REPORT_IDS, PAT_KEY, buildInputs, createDispatcher, getProxyUrl, isTerminal, setProxyUrl,
   loadHistory, makeTag, saveHistoryEntry, statusLines,
 } from '../services/trustYouRun';
 
@@ -14,6 +15,9 @@ export default function TrustYouRunTerminal({ uid, admin, demo }) {
   const [pat, setPat] = useState(() => localStorage.getItem(PAT_KEY) || '');
   const [patDraft, setPatDraft] = useState('');
   const [patMsg, setPatMsg] = useState('');
+  const [proxyUrl, setProxy] = useState(getProxyUrl);
+  const [proxyDraft, setProxyDraft] = useState('');
+  const [proxyMsg, setProxyMsg] = useState('');
   const [hotels, setHotels] = useState(HOTEL_IDS.map(([id]) => id));
   const [period, setPeriod] = useState('MTD,YTD');
   const [from, setFrom] = useState(''); const [to, setTo] = useState('');
@@ -51,8 +55,10 @@ export default function TrustYouRunTerminal({ uid, admin, demo }) {
     try { inputs = buildInputs({ hotels, period, from, to, reports, dryRun, tag }); }
     catch (e) { log('✗ ' + e.message); return; }
     if (demo) { log('Demo mode — sign in as admin to run a real pull.'); return; }
-    if (!pat) { log('✗ Save a GitHub token first (below).'); return; }
-    const dispatcher = createDispatcher({ token: pat });
+    if (!proxyUrl && !pat) { log('✗ Set the server proxy URL (recommended) or save a GitHub token below.'); return; }
+    const dispatcher = proxyUrl
+      ? createDispatcher({ proxyUrl, getIdToken: () => auth.currentUser.getIdToken() })
+      : createDispatcher({ token: pat });
     setPhase('dispatching'); setLines([]); setRunUrl(''); seen.current = new Set();
     log(`Dispatching TrustYou pull ${tag} — hotels: ${inputs.hotels}, periods: ${inputs.periods}${inputs.from ? ` ${inputs.from}→${inputs.to}` : ''}, reports: ${inputs.reports}, dry_run: ${inputs.dry_run}`);
     try {
@@ -135,8 +141,25 @@ export default function TrustYouRunTerminal({ uid, admin, demo }) {
           : <div className="term-dim">Terminal ready. Press Start and progress will appear here live.</div>}
       </div>
 
+      <details className="run-pat" open={!proxyUrl}>
+        <summary>Server proxy (Render) {proxyUrl ? '(set — no token needed on this device)' : '(not set)'}</summary>
+        <p className="section-note">Paste the Render proxy URL once; the GitHub token stays on the server and Start works on every PC/phone where you sign in as admin.</p>
+        <div className="run-pat-row">
+          <input type="url" aria-label="Render proxy URL" placeholder="https://saad-trustyou-proxy.onrender.com" value={proxyDraft} onChange={e => setProxyDraft(e.target.value)} autoComplete="off" />
+          <button type="button" className="button secondary" disabled={!proxyDraft.trim()} onClick={async () => {
+            try {
+              const url = setProxyUrl(proxyDraft);
+              await createDispatcher({ proxyUrl: url, getIdToken: () => auth.currentUser.getIdToken() }).verify();
+              setProxy(url); setProxyDraft(''); setProxyMsg('Proxy verified — no GitHub token needed on this device.');
+            } catch (e) { setProxyMsg(e.message); }
+          }}>Verify &amp; save</button>
+          {proxyUrl && <button type="button" className="button secondary" onClick={() => { setProxyUrl(''); setProxy(''); setProxyMsg('Proxy removed.'); }}>Clear</button>}
+        </div>
+        {proxyMsg && <p role="status" className="section-note">{proxyMsg}</p>}
+      </details>
+
       <details className="run-pat">
-        <summary>GitHub start key {pat ? '(saved on this device)' : '(not set)'}</summary>
+        <summary>GitHub start key {pat ? '(saved on this device)' : '(fallback only)'}</summary>
         <p className="section-note">Create a fine-grained personal access token for <strong>trustyou-automation only</strong> with <strong>Actions: Read and write</strong>, paste it here. It is verified, then stored only in this browser — never in the dashboard code.</p>
         <div className="run-pat-row">
           <input type="password" aria-label="GitHub token" placeholder="github_pat_…" value={patDraft} onChange={e => setPatDraft(e.target.value)} autoComplete="off" />
