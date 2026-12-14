@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { dbUtils } from '../services/database';
 import { auth } from '../services/firebase';
 import {
-  HOTEL_IDS, REPORT_IDS, PAT_KEY, buildInputs, createDispatcher, fmtDuration,
+  DEFAULT_PROXY_URL, HOTEL_IDS, REPORT_IDS, PAT_KEY, buildInputs, createDispatcher, fmtDuration,
   getProxyUrl, isTerminal, loadHistory, makeTag, progressModel, saveHistoryEntry,
   setProxyUrl, statusLines,
 } from '../services/trustYouRun';
@@ -82,7 +82,7 @@ export default function TrustYouRunTerminal({ uid, admin, demo }) {
     try { inputs = buildInputs({ hotels, period, from, to, reports, dryRun, tag: newTag }); }
     catch (e) { log('✗ ' + e.message); return; }
     if (demo) { log('Demo mode — sign in as admin to run a real pull.'); return; }
-    if (!proxyUrl && !pat) { log('✗ Set the server proxy URL (recommended) or save a GitHub token below.'); return; }
+    if (!proxyUrl && !pat) { log('✗ No proxy or GitHub token available — check the Server proxy section below.'); return; }
     const dispatcher = proxyUrl
       ? createDispatcher({ proxyUrl, getIdToken: () => auth.currentUser.getIdToken() })
       : createDispatcher({ token: pat });
@@ -235,10 +235,10 @@ export default function TrustYouRunTerminal({ uid, admin, demo }) {
       </div>
 
       <details className="run-pat" open={!proxyUrl}>
-        <summary>Server proxy (Render) {proxyUrl ? '(set — no token needed on this device)' : '(not set)'}</summary>
-        <p className="section-note">Paste the Render proxy URL once; the GitHub token stays on the server and Start works on every PC/phone where you sign in as admin.</p>
+        <summary>Server proxy (Render) {proxyUrl === DEFAULT_PROXY_URL ? '(default — no token needed on this device)' : '(custom override set)'}</summary>
+        <p className="section-note">Default proxy <strong>{DEFAULT_PROXY_URL}</strong> is already wired in — the GitHub token stays on the server and Start works on every PC/phone where you sign in as admin, with nothing to paste. Only set a URL here to override the default on this device.</p>
         <div className="run-pat-row">
-          <input type="url" aria-label="Render proxy URL" placeholder="https://saad-trustyou-proxy.onrender.com" value={proxyDraft} onChange={e => setProxyDraft(e.target.value)} autoComplete="off" />
+          <input type="url" aria-label="Render proxy URL" placeholder={DEFAULT_PROXY_URL} value={proxyDraft} onChange={e => setProxyDraft(e.target.value)} autoComplete="off" />
           <button type="button" className="button secondary" disabled={!proxyDraft.trim()} onClick={async () => {
             try {
               const url = setProxyUrl(proxyDraft);
@@ -246,7 +246,7 @@ export default function TrustYouRunTerminal({ uid, admin, demo }) {
               setProxy(url); setProxyDraft(''); setProxyMsg('Proxy verified — no GitHub token needed on this device.');
             } catch (e) { setProxyMsg(e.message); }
           }}>Verify &amp; save</button>
-          {proxyUrl && <button type="button" className="button secondary" onClick={() => { setProxyUrl(''); setProxy(''); setProxyMsg('Proxy removed.'); }}>Clear</button>}
+          {proxyUrl !== DEFAULT_PROXY_URL && <button type="button" className="button secondary" onClick={() => { setProxy(setProxyUrl('')); setProxyMsg('Override cleared — using the default Render proxy.'); }}>Use default</button>}
         </div>
         {proxyMsg && <p role="status" className="section-note">{proxyMsg}</p>}
       </details>

@@ -8,18 +8,22 @@ export const RUN_WORKFLOW = 'trustyou-kpi.yml';
 export const PAT_KEY = 'saad-trustyou-run-pat';
 export const PROXY_KEY = 'saad-trustyou-proxy-url';
 // Render proxy (PAT server-side) preferred; device PAT is fallback only.
+// Default proxy is wired in so Start works on every device with no token
+// setup; VITE_TRUSTYOU_PROXY_URL and a saved local override still win.
+export const DEFAULT_PROXY_URL = 'https://saad-trustyou-proxy.onrender.com';
 let proxyMemory = '';
 export const getProxyUrl = () => {
   let saved = proxyMemory;
   try { saved = localStorage.getItem(PROXY_KEY) || saved; } catch { /* no storage */ }
-  return (import.meta.env?.VITE_TRUSTYOU_PROXY_URL || saved || '').trim().replace(/\/$/, '');
+  return (import.meta.env?.VITE_TRUSTYOU_PROXY_URL || saved || DEFAULT_PROXY_URL)
+    .trim().replace(/\/$/, '');
 };
 export const setProxyUrl = url => {
   const clean = String(url || '').trim().replace(/\/$/, '');
   if (clean && !/^https:\/\//.test(clean)) throw new Error('Proxy URL must start with https://');
   proxyMemory = clean;
   try { if (clean) localStorage.setItem(PROXY_KEY, clean); else localStorage.removeItem(PROXY_KEY); } catch { /* no storage */ }
-  return clean;
+  return clean || getProxyUrl(); // clearing an override falls back to env/default
 };
 export const HISTORY_KEY = 'saad-trustyou-run-history';
 export const HOTEL_IDS = [
